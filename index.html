@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Intelligent Delinquency & Payment Predictor — Internal analytical dashboard for auto-finance collection agents to identify high-risk vehicle loan accounts.">
+  <title>IDPP — Intelligent Delinquency & Payment Predictor</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%230d1117'/><text x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-size='18' fill='%2358a6ff'>◆</text></svg>">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+  <!-- ===== LOGIN SCREEN ===== -->
+  <div class="login-screen" id="login-screen">
+    <div class="login-card">
+      <div class="login-card__icon">◆</div>
+      <h1 class="login-card__title">IDPP</h1>
+      <p class="login-card__subtitle">Intelligent Delinquency & Payment Predictor</p>
+      <div class="login-card__divider"></div>
+      <form id="login-form" autocomplete="off">
+        <div class="login-field">
+          <label for="login-username">Username</label>
+          <input type="text" id="login-username" placeholder="Enter username" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="login-field">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" placeholder="Enter password">
+        </div>
+        <div class="login-error hidden" id="login-error">Invalid username or password</div>
+        <button type="submit" class="login-card__btn" id="login-btn">Sign In</button>
+      </form>
+      <p class="login-card__hint">Default: <strong>admin</strong> / <strong>admin123</strong></p>
+    </div>
+  </div>
+
+  <!-- ===== DASHBOARD (hidden until login) ===== -->
+  <div class="dashboard-wrapper hidden" id="dashboard-wrapper">
+
+  <!-- ===== HEADER ===== -->
+  <header class="app-header">
+    <div class="app-header__brand">
+      <div class="app-header__icon"></div>
+      <span class="app-header__title">IDPP</span>
+      <span class="app-header__subtitle">Intelligent Delinquency & Payment Predictor</span>
+    </div>
+    <div class="app-header__nav">
+      <button class="app-header__tab app-header__tab--active" data-tab="risk-table" id="tab-risk-table">Risk Table</button>
+      <button class="app-header__tab" data-tab="collection-queue" id="tab-collection-queue">Collection Queue <span class="app-header__badge" id="queue-badge">0</span></button>
+      <button class="app-header__tab" data-tab="analytics" id="tab-analytics">Analytics</button>
+    </div>
+    <div class="app-header__meta">
+      <button class="header-btn" id="btn-add-account" title="Add New Account">+ Add Account</button>
+      <span class="app-header__status">
+        <span class="app-header__dot"></span>
+        <span id="logged-in-user">admin</span>
+      </span>
+      <button class="header-btn header-btn--ghost" id="btn-logout" title="Sign Out">Sign Out</button>
+      <span id="header-time">—</span>
+    </div>
+  </header>
+
+  <!-- ===== BODY ===== -->
+  <div class="app-body">
+
+    <!-- ===== METRICS STRIP ===== -->
+    <div class="metrics-strip">
+      <div class="metric-card">
+        <span class="metric-card__label">Total Active Accounts</span>
+        <span class="metric-card__value" id="metric-total">—</span>
+        <span class="metric-card__delta metric-card__delta--neutral">Portfolio</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-card__label">Accounts Flagged High-Risk</span>
+        <span class="metric-card__value" id="metric-high-risk" style="color:var(--risk-high)">—</span>
+        <span class="metric-card__delta metric-card__delta--up">↑ Requires Action</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-card__label">Predicted Delinquency Rate</span>
+        <span class="metric-card__value" id="metric-delinquency-rate" style="color:var(--accent-orange)">—</span>
+        <span class="metric-card__delta metric-card__delta--neutral">DPD > 30 days</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-card__label">Avg Risk Score</span>
+        <span class="metric-card__value" id="metric-avg-risk">—</span>
+        <span class="metric-card__delta metric-card__delta--neutral">Across portfolio</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-card__label">High-Risk Exposure</span>
+        <span class="metric-card__value" id="metric-exposure" style="color:var(--accent-purple)">—</span>
+        <span class="metric-card__delta metric-card__delta--neutral">Loan balance at risk</span>
+      </div>
+    </div>
+
+    <!-- ===== SIDEBAR ===== -->
+    <aside class="sidebar" id="sidebar-panel">
+
+      <!-- Filters -->
+      <div class="sidebar__section">
+        <h2 class="sidebar__heading">Filters</h2>
+
+        <div class="filter-group">
+          <label class="filter-group__label" for="filter-risk">Risk Level</label>
+          <select id="filter-risk">
+            <option value="all">All Tiers</option>
+            <option value="high">High Risk</option>
+            <option value="medium">Medium Risk</option>
+            <option value="low">Low Risk</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-group__label">Days Past Due Range</label>
+          <div style="display:flex;gap:6px;">
+            <input type="number" id="filter-min-dpd" placeholder="Min" min="0" style="width:50%">
+            <input type="number" id="filter-max-dpd" placeholder="Max" min="0" style="width:50%">
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-group__label">Loan Balance Range ($)</label>
+          <div style="display:flex;gap:6px;">
+            <input type="number" id="filter-min-loan" placeholder="Min" min="0" style="width:50%">
+            <input type="number" id="filter-max-loan" placeholder="Max" min="0" style="width:50%">
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-group__label" for="filter-status">Action Status</label>
+          <select id="filter-status">
+            <option value="all">All Statuses</option>
+            <option value="Pending Review">Pending Review</option>
+            <option value="Contacted">Contacted</option>
+            <option value="Escalated">Escalated</option>
+            <option value="Resolved">Resolved</option>
+          </select>
+        </div>
+
+        <button class="sidebar__btn sidebar__btn--ghost" id="btn-reset-filters">Reset Filters</button>
+      </div>
+
+      <!-- Weight Tuning -->
+      <div class="sidebar__section">
+        <h2 class="sidebar__heading">Model Weights</h2>
+
+        <div class="weight-slider">
+          <div class="weight-slider__header">
+            <span class="weight-slider__label">Cumulative DPD</span>
+            <span class="weight-slider__value" id="weight-dpd-val">55%</span>
+          </div>
+          <input type="range" id="weight-dpd" min="0" max="100" value="55" step="5">
+        </div>
+
+        <div class="weight-slider">
+          <div class="weight-slider__header">
+            <span class="weight-slider__label">Delay Trend (Slope)</span>
+            <span class="weight-slider__value" id="weight-roc-val">25%</span>
+          </div>
+          <input type="range" id="weight-roc" min="0" max="100" value="25" step="5">
+        </div>
+
+        <div class="weight-slider">
+          <div class="weight-slider__header">
+            <span class="weight-slider__label">Payment Method Changes</span>
+            <span class="weight-slider__value" id="weight-pmc-val">20%</span>
+          </div>
+          <input type="range" id="weight-pmc" min="0" max="100" value="20" step="5">
+        </div>
+
+        <button class="sidebar__btn sidebar__btn--ghost" id="btn-reset-weights">Reset to Defaults</button>
+      </div>
+
+      <!-- Risk Distribution -->
+      <div class="sidebar__section">
+        <h2 class="sidebar__heading">Risk Distribution</h2>
+        <div class="risk-distribution">
+          <div class="risk-bar">
+            <div class="risk-bar__segment risk-bar__segment--high" id="risk-bar-high" style="width:30%"></div>
+            <div class="risk-bar__segment risk-bar__segment--medium" id="risk-bar-medium" style="width:35%"></div>
+            <div class="risk-bar__segment risk-bar__segment--low" id="risk-bar-low" style="width:35%"></div>
+          </div>
+          <div class="risk-legend">
+            <span class="risk-legend__item"><span class="risk-legend__dot risk-legend__dot--high"></span>H <span id="risk-legend-high">—</span></span>
+            <span class="risk-legend__item"><span class="risk-legend__dot risk-legend__dot--medium"></span>M <span id="risk-legend-medium">—</span></span>
+            <span class="risk-legend__item"><span class="risk-legend__dot risk-legend__dot--low"></span>L <span id="risk-legend-low">—</span></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Stats -->
+      <div class="sidebar__section">
+        <h2 class="sidebar__heading">Quick Actions</h2>
+        <button class="sidebar__btn sidebar__btn--primary" id="btn-export-csv">↓ Export CSV</button>
+        <button class="sidebar__btn sidebar__btn--ghost" id="btn-flag-all-high">Flag All High-Risk → Escalated</button>
+      </div>
+
+    </aside>
+
+    <!-- ===== MAIN CONTENT AREA ===== -->
+    <div class="main-content-wrapper">
+
+      <!-- ===== TAB: RISK TABLE ===== -->
+      <main class="main-panel tab-content tab-content--active" id="content-risk-table">
+
+        <!-- Toolbar -->
+        <div class="table-toolbar">
+          <div class="table-toolbar__left">
+            <label class="table-toolbar__checkbox">
+              <input type="checkbox" id="select-all-checkbox">
+              <span class="table-toolbar__checkbox-label">Select All</span>
+            </label>
+            <span class="table-toolbar__count" id="table-count">— accounts</span>
+            <div class="table-toolbar__search">
+              <span class="table-toolbar__search-icon">⌕</span>
+              <input type="text" id="search-input" placeholder="Search ID or name…" autocomplete="off" spellcheck="false">
+            </div>
+            <!-- Batch Actions (hidden until selection) -->
+            <div class="batch-actions hidden" id="batch-actions">
+              <span class="batch-actions__count" id="batch-count">0 selected</span>
+              <button class="batch-actions__btn" id="batch-queue" title="Add to Collection Queue">+ Queue</button>
+              <button class="batch-actions__btn batch-actions__btn--danger" id="batch-escalate" title="Escalate Selected">Escalate</button>
+              <button class="batch-actions__btn" id="batch-contacted" title="Mark as Contacted">Contacted</button>
+              <button class="batch-actions__btn batch-actions__btn--delete" id="batch-delete" title="Delete Selected">Delete</button>
+            </div>
+          </div>
+          <div class="table-toolbar__right">
+            <select class="sort-select" id="sort-select">
+              <option value="">Sort by…</option>
+              <option value="riskScore:desc" selected>Risk Score ↓</option>
+              <option value="riskScore:asc">Risk Score ↑</option>
+              <option value="currentDPD:desc">DPD ↓</option>
+              <option value="currentDPD:asc">DPD ↑</option>
+              <option value="loanAmount:desc">Loan Amount ↓</option>
+              <option value="loanAmount:asc">Loan Amount ↑</option>
+              <option value="name:asc">Name A–Z</option>
+              <option value="name:desc">Name Z–A</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Data Table -->
+        <div class="table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-check"><input type="checkbox" id="thead-check" title="Select all on page"></th>
+                <th class="col-id" data-sort="id">Account ID</th>
+                <th class="col-name" data-sort="name">Customer Name</th>
+                <th class="col-loan text-right" data-sort="loanAmount">Loan Amt ($)</th>
+                <th class="col-dpd text-right" data-sort="currentDPD">DPD</th>
+                <th class="col-pmc text-center" data-sort="paymentMethodChanges">PMC</th>
+                <th class="col-trend">6-Mo Trend</th>
+                <th class="col-risk text-right" data-sort="riskScore">Risk Score</th>
+                <th class="col-tier text-center" data-sort="riskTier">Tier</th>
+                <th class="col-status" data-sort="status">Status</th>
+              </tr>
+            </thead>
+            <tbody id="table-body">
+              <!-- Rendered by JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination -->
+        <div class="pagination">
+          <span class="pagination__info" id="pagination-info">—</span>
+          <div style="display:flex;align-items:center;gap:16px;">
+            <div class="pagination__per-page">
+              <label for="per-page-select">Rows:</label>
+              <select id="per-page-select">
+                <option value="15">15</option>
+                <option value="25" selected>25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
+            </div>
+            <div class="pagination__controls" id="pagination-controls">
+              <!-- Rendered by JS -->
+            </div>
+          </div>
+        </div>
+
+      </main>
+
+      <!-- ===== TAB: COLLECTION QUEUE ===== -->
+      <div class="tab-content" id="content-collection-queue">
+        <div class="queue-panel">
+          <div class="queue-panel__header">
+            <h2 class="queue-panel__title">Collection Queue</h2>
+            <div class="queue-panel__actions">
+              <span class="queue-panel__count" id="queue-count-display">0 accounts queued</span>
+              <button class="sidebar__btn sidebar__btn--ghost" id="btn-clear-queue">Clear Queue</button>
+            </div>
+          </div>
+          <div class="queue-panel__body" id="queue-body">
+            <div class="queue-empty" id="queue-empty">
+              <span class="queue-empty__icon">☐</span>
+              <span class="queue-empty__text">No accounts in collection queue</span>
+              <span class="queue-empty__hint">Select accounts from the Risk Table and click "+ Queue"</span>
+            </div>
+            <!-- Queue items rendered by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== TAB: ANALYTICS ===== -->
+      <div class="tab-content" id="content-analytics">
+        <div class="analytics-panel">
+          <div class="analytics-panel__header">
+            <h2 class="analytics-panel__title">Portfolio Analytics</h2>
+          </div>
+          <div class="analytics-panel__body">
+
+            <!-- Row 1: Summary Cards -->
+            <div class="analytics-cards">
+              <div class="analytics-card">
+                <span class="analytics-card__label">Portfolio Value</span>
+                <span class="analytics-card__value" id="analytics-portfolio-value">—</span>
+              </div>
+              <div class="analytics-card">
+                <span class="analytics-card__label">At-Risk Value</span>
+                <span class="analytics-card__value analytics-card__value--danger" id="analytics-at-risk-value">—</span>
+              </div>
+              <div class="analytics-card">
+                <span class="analytics-card__label">Recovery Rate</span>
+                <span class="analytics-card__value analytics-card__value--success" id="analytics-recovery-rate">—</span>
+              </div>
+              <div class="analytics-card">
+                <span class="analytics-card__label">Avg Loan Size</span>
+                <span class="analytics-card__value" id="analytics-avg-loan">—</span>
+              </div>
+            </div>
+
+            <!-- Row 2: Charts -->
+            <div class="analytics-grid">
+              <div class="analytics-section chart-section">
+                <h3 class="analytics-section__heading">Risk Distribution</h3>
+                <div class="chart-container chart-container--donut">
+                  <canvas id="chart-risk-donut"></canvas>
+                </div>
+              </div>
+
+              <div class="analytics-section chart-section">
+                <h3 class="analytics-section__heading">DPD Distribution</h3>
+                <div class="chart-container">
+                  <canvas id="chart-dpd-bar"></canvas>
+                </div>
+              </div>
+
+              <div class="analytics-section chart-section">
+                <h3 class="analytics-section__heading">Status Pipeline</h3>
+                <div class="chart-container">
+                  <canvas id="chart-status-bar"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <!-- Row 3: Portfolio Trend Line Chart -->
+            <div class="analytics-section analytics-section--wide chart-section">
+              <h3 class="analytics-section__heading">6-Month Risk Trend</h3>
+              <div class="chart-container chart-container--wide">
+                <canvas id="chart-trend-line"></canvas>
+              </div>
+            </div>
+
+            <!-- Row 3.5: K-Means Customer Cohorts -->
+            <div class="analytics-section analytics-section--wide">
+              <h3 class="analytics-section__heading">Customer Cohorts (K-Means Clustering)</h3>
+              <p class="analytics-section__desc">Dynamic clustering of borrowers into 3 behavioral segments based on DPD, Risk Score, and Loan Size.</p>
+              <table class="data-table analytics-table">
+                <thead>
+                  <tr>
+                    <th>Cohort Name</th>
+                    <th class="text-right">Active Accounts</th>
+                    <th class="text-right">Avg Loan Amount</th>
+                    <th class="text-right">Avg Current DPD</th>
+                    <th class="text-right">Avg Risk Score</th>
+                    <th class="text-center">Action Priority</th>
+                  </tr>
+                </thead>
+                <tbody id="analytics-cohorts">
+                  <!-- Rendered by JS -->
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Row 4: Top 10 Highest Risk -->
+            <div class="analytics-section analytics-section--wide">
+              <h3 class="analytics-section__heading">Top 10 Highest Risk Accounts</h3>
+              <table class="data-table analytics-table">
+                <thead>
+                  <tr>
+                    <th>Rank</th>
+                    <th>Account ID</th>
+                    <th>Customer</th>
+                    <th class="text-right">Loan Amount</th>
+                    <th class="text-right">DPD</th>
+                    <th class="text-right">Risk Score</th>
+                    <th class="text-center">Tier</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="analytics-top10">
+                  <!-- Rendered by JS -->
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Row 5: Weight Sensitivity -->
+            <div class="analytics-section analytics-section--wide">
+              <h3 class="analytics-section__heading">Weight Sensitivity Analysis</h3>
+              <p class="analytics-section__desc">Impact of shifting each weight by ±20% on the number of HIGH-risk accounts.</p>
+              <div class="sensitivity-grid" id="sensitivity-grid">
+                <!-- Rendered by JS -->
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  </div> <!-- end dashboard-wrapper -->
+
+  <!-- ===== DETAIL PANEL (slide-in) ===== -->
+  <div class="detail-panel" id="detail-panel">
+    <div class="detail-panel__header">
+      <span class="detail-panel__title" id="detail-panel-title">—</span>
+      <div class="detail-panel__header-actions">
+        <button class="detail-panel__delete" id="detail-panel-delete" title="Delete Account">🗑 Delete</button>
+        <button class="detail-panel__close" id="detail-panel-close" aria-label="Close panel">✕</button>
+      </div>
+    </div>
+    <div class="detail-panel__body" id="detail-panel-body">
+      <!-- Rendered by JS -->
+    </div>
+  </div>
+
+  <!-- ===== ADD ACCOUNT MODAL ===== -->
+  <div class="modal-overlay hidden" id="modal-add-account">
+    <div class="modal">
+      <div class="modal__header">
+        <h2 class="modal__title">Add New Account</h2>
+        <button class="modal__close" id="modal-close-add">✕</button>
+      </div>
+      <form id="form-add-account" autocomplete="off">
+        <div class="modal__body">
+          <div class="modal__field">
+            <label for="add-name">Customer Name *</label>
+            <input type="text" id="add-name" placeholder="e.g. Rahul Sharma" required>
+          </div>
+          <div class="modal__field">
+            <label for="add-loan">Loan Amount ($) *</label>
+            <input type="number" id="add-loan" placeholder="e.g. 25000" min="1000" max="200000" required>
+          </div>
+          <div class="modal__field">
+            <label for="add-phone">Phone Number</label>
+            <input type="text" id="add-phone" placeholder="e.g. +91 98765 43210">
+          </div>
+          <div class="modal__field">
+            <label for="add-email">Email</label>
+            <input type="email" id="add-email" placeholder="e.g. rahul@email.com">
+          </div>
+        </div>
+        <div class="modal__footer">
+          <button type="button" class="modal__btn modal__btn--ghost" id="modal-cancel-add">Cancel</button>
+          <button type="submit" class="modal__btn modal__btn--primary">Add Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== CONFIRM DELETE MODAL ===== -->
+  <div class="modal-overlay hidden" id="modal-confirm-delete">
+    <div class="modal modal--small">
+      <div class="modal__header">
+        <h2 class="modal__title">Confirm Delete</h2>
+        <button class="modal__close" id="modal-close-delete">✕</button>
+      </div>
+      <div class="modal__body">
+        <p class="modal__text" id="delete-confirm-text">Are you sure you want to delete this account? This action cannot be undone.</p>
+      </div>
+      <div class="modal__footer">
+        <button class="modal__btn modal__btn--ghost" id="modal-cancel-delete">Cancel</button>
+        <button class="modal__btn modal__btn--danger" id="modal-confirm-delete-btn">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== TOAST CONTAINER ===== -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <!-- Scripts -->
+  <script src="data.js"></script>
+  <script src="scoring.js"></script>
+  <script src="app.js"></script>
+
+</body>
+</html>
